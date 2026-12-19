@@ -1,0 +1,12 @@
+# Versions currently installed and verified in the project's .venv312 environment.
+# python-dotenv enables Pydantic Settings .env loading; tzdata supplies IANA zones on Windows.
+fastapi==0.162.0
+uvicorn==0.54.0
+SQLAlchemy==2.1.6
+alembic==1.20.1
+psycopg[binary]==3.3.6
+pydantic-settings==2.16.2
+pydantic==2.14.2
+python-dotenv==1.2.4
+tzdata==2026.6
+argon2-cffi==25.1.0

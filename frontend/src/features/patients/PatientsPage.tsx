@@ -1,0 +1,314 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { ChevronLeft, ChevronRight, Plus, Search, UserRoundPlus } from "lucide-react";
+import { apiErrorMessage, apiRequest } from "../../services/api";
+
+interface PatientRecord {
+  id: string;
+  registration_number: string;
+  name: string;
+  date_of_birth: string | null;
+  age_at_registration: number | null;
+  gender: string;
+  mobile_number: string;
+  address: string;
+  emergency_contact: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface PatientPageResult {
+  items: PatientRecord[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+const PAGE_SIZE = 25;
+
+function formatDate(value: string): string {
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date(value));
+}
+
+export default function PatientsPage() {
+  const [records, setRecords] = useState<PatientRecord[]>([]);
+  const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const [queryInput, setQueryInput] = useState("");
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<PatientRecord | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const [ageMode, setAgeMode] = useState<"age" | "dob">("age");
+  const [name, setName] = useState("");
+  const [age, setAge] = useState("");
+  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [gender, setGender] = useState("Prefer not to say");
+  const [mobile, setMobile] = useState("");
+  const [address, setAddress] = useState("");
+  const [emergencyContact, setEmergencyContact] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const loadPatients = useCallback(async () => {
+    setError("");
+    try {
+      const params = new URLSearchParams({
+        limit: String(PAGE_SIZE),
+        offset: String(offset),
+      });
+      if (query.trim()) {
+        params.set("query", query.trim());
+      }
+      const result = await apiRequest<PatientPageResult>(
+        `/patients?${params.toString()}`,
+      );
+      setRecords(result.items);
+      setTotal(result.total);
+      setSelected((current) =>
+        current ? result.items.find((patient) => patient.id === current.id) ?? null : null,
+      );
+    } catch (requestError) {
+      setError(apiErrorMessage(requestError));
+      setRecords([]);
+      setTotal(0);
+    }
+  }, [offset, query]);
+
+  useEffect(() => {
+    void loadPatients();
+  }, [loadPatients]);
+
+  function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setOffset(0);
+    setQuery(queryInput);
+  }
+
+  async function createPatient(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setNotice("");
+    const payload = {
+      name: name.trim(),
+      age: ageMode === "age" ? Number(age) : null,
+      date_of_birth: ageMode === "dob" ? dateOfBirth : null,
+      gender,
+      mobile_number: mobile.trim(),
+      address: address.trim(),
+      emergency_contact: emergencyContact.trim() || null,
+    };
+    try {
+      const created = await apiRequest<PatientRecord>("/patients", {
+        method: "POST",
+        body: payload,
+      });
+      setShowForm(false);
+      setSelected(created);
+      setQueryInput(created.registration_number);
+      setQuery(created.registration_number);
+      setOffset(0);
+      setName("");
+      setAge("");
+      setDateOfBirth("");
+      setMobile("");
+      setAddress("");
+      setEmergencyContact("");
+      setNotice(`Patient registered as ${created.registration_number}.`);
+    } catch (requestError) {
+      setError(apiErrorMessage(requestError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="module-page">
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow">PATIENT RECORDS</div>
+          <h1>Patients</h1>
+          <p>Register patients and search by registration number, name or mobile.</p>
+        </div>
+        <button
+          className="primary-button"
+          onClick={() => {
+            setShowForm((visible) => !visible);
+            setError("");
+          }}
+          type="button"
+        >
+          <Plus aria-hidden="true" size={17} />
+          {showForm ? "Close form" : "Register patient"}
+        </button>
+      </div>
+
+      {error && <div className="form-alert" role="alert">{error}</div>}
+      {notice && <div className="form-success" role="status">{notice}</div>}
+
+      {showForm && (
+        <form className="surface-card module-form" onSubmit={(event) => void createPatient(event)}>
+          <div className="section-heading">
+            <UserRoundPlus aria-hidden="true" size={19} />
+            <div>
+              <h2>New patient registration</h2>
+              <p>Provide age or date of birth. Registration numbers are generated by the API.</p>
+            </div>
+          </div>
+          <div className="form-grid">
+            <label className="form-field">
+              <span>Patient name <b>*</b></span>
+              <input maxLength={160} onChange={(event) => setName(event.target.value)} required value={name} />
+            </label>
+            <label className="form-field">
+              <span>Gender <b>*</b></span>
+              <select onChange={(event) => setGender(event.target.value)} value={gender}>
+                <option>Prefer not to say</option>
+                <option>Female</option>
+                <option>Male</option>
+                <option>Other</option>
+              </select>
+            </label>
+            <fieldset className="form-field form-field--wide choice-field">
+              <legend>Age information <b>*</b></legend>
+              <div className="inline-options">
+                <label>
+                  <input checked={ageMode === "age"} onChange={() => setAgeMode("age")} type="radio" />
+                  Age
+                </label>
+                <label>
+                  <input checked={ageMode === "dob"} onChange={() => setAgeMode("dob")} type="radio" />
+                  Date of birth
+                </label>
+              </div>
+              {ageMode === "age" ? (
+                <input
+                  aria-label="Age in years"
+                  max={130}
+                  min={0}
+                  onChange={(event) => setAge(event.target.value)}
+                  required
+                  type="number"
+                  value={age}
+                />
+              ) : (
+                <input
+                  aria-label="Date of birth"
+                  max={new Date().toISOString().slice(0, 10)}
+                  onChange={(event) => setDateOfBirth(event.target.value)}
+                  required
+                  type="date"
+                  value={dateOfBirth}
+                />
+              )}
+            </fieldset>
+            <label className="form-field">
+              <span>Mobile number <b>*</b></span>
+              <input
+                autoComplete="tel"
+                maxLength={24}
+                onChange={(event) => setMobile(event.target.value)}
+                required
+                value={mobile}
+              />
+            </label>
+            <label className="form-field">
+              <span>Emergency contact <small>Optional</small></span>
+              <input maxLength={24} onChange={(event) => setEmergencyContact(event.target.value)} value={emergencyContact} />
+            </label>
+            <label className="form-field form-field--wide">
+              <span>Address <b>*</b></span>
+              <textarea maxLength={2000} onChange={(event) => setAddress(event.target.value)} required rows={3} value={address} />
+            </label>
+          </div>
+          <div className="form-actions">
+            <button className="secondary-button" onClick={() => setShowForm(false)} type="button">Cancel</button>
+            <button className="primary-button" disabled={busy} type="submit">
+              {busy ? "Saving..." : "Save patient"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      <section className="surface-card records-card">
+        <form className="records-toolbar" onSubmit={search}>
+          <label className="search-input">
+            <Search aria-hidden="true" size={17} />
+            <input
+              onChange={(event) => setQueryInput(event.target.value)}
+              placeholder="Registration no., name or mobile"
+              value={queryInput}
+            />
+          </label>
+          <button className="secondary-button" type="submit">Search</button>
+          <span className="records-count">{total} record{total === 1 ? "" : "s"}</span>
+        </form>
+
+        {selected && (
+          <article className="patient-detail">
+            <button aria-label="Close patient details" className="detail-close" onClick={() => setSelected(null)} type="button">×</button>
+            <div>
+              <span className="eyebrow">PATIENT DETAILS</span>
+              <h2>{selected.name}</h2>
+              <strong>{selected.registration_number}</strong>
+            </div>
+            <dl>
+              <div><dt>Age / DOB</dt><dd>{selected.date_of_birth ?? `${selected.age_at_registration ?? "—"} years at registration`}</dd></div>
+              <div><dt>Gender</dt><dd>{selected.gender}</dd></div>
+              <div><dt>Mobile</dt><dd>{selected.mobile_number}</dd></div>
+              <div><dt>Emergency contact</dt><dd>{selected.emergency_contact ?? "Not provided"}</dd></div>
+              <div><dt>Address</dt><dd>{selected.address}</dd></div>
+              <div><dt>Created</dt><dd>{formatDate(selected.created_at)}</dd></div>
+            </dl>
+          </article>
+        )}
+
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr><th>Registration no.</th><th>Patient name</th><th>Mobile</th><th>Age / DOB</th><th>Registered</th></tr>
+            </thead>
+            <tbody>
+              {records.map((patient) => (
+                <tr key={patient.id}>
+                  <td><button className="table-link" onClick={() => setSelected(patient)} type="button">{patient.registration_number}</button></td>
+                  <td>{patient.name}</td>
+                  <td>{patient.mobile_number}</td>
+                  <td>{patient.date_of_birth ?? `${patient.age_at_registration ?? "—"} yrs`}</td>
+                  <td>{formatDate(patient.created_at)}</td>
+                </tr>
+              ))}
+              {records.length === 0 && (
+                <tr><td className="table-empty" colSpan={5}>No patient records found for this search.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="pagination">
+          <span>Showing {total === 0 ? 0 : offset + 1}–{Math.min(offset + PAGE_SIZE, total)} of {total}</span>
+          <div>
+            <button
+              aria-label="Previous page"
+              className="icon-button"
+              disabled={offset === 0}
+              onClick={() => setOffset((current) => Math.max(0, current - PAGE_SIZE))}
+              type="button"
+            ><ChevronLeft size={18} /></button>
+            <button
+              aria-label="Next page"
+              className="icon-button"
+              disabled={offset + PAGE_SIZE >= total}
+              onClick={() => setOffset((current) => current + PAGE_SIZE)}
+              type="button"
+            ><ChevronRight size={18} /></button>
+          </div>
+        </div>
+      </section>
+    </section>
+  );
+}

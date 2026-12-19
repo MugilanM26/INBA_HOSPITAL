@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.venv312/
+venv/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node.js
+node_modules/
+dist/
+.vite/
+
+# Local configuration and secrets
+.env
+.env.*.local
+!.env.example
+*.pem
+*.key
+
+# Runtime data and logs
+*.log
+logs/
+backups/
+*.dump
+*.backup
+
+# Local IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
